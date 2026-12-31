@@ -2,6 +2,10 @@
 
 A free Mac app that copies your files from the cloud to an external drive, or on to iCloud Drive, folder for folder, without filling up your Mac. **It runs entirely on your Mac, with no middleman.**
 
+## Why I built this
+
+I was looking at what I pay for personal cloud storage, and I had a 2 TB SSD lying around in my desk, doing nothing. I wanted to copy everything from Microsoft OneDrive to that SSD. It turned out to be much harder than it should be, so I built this small app to do it.
+
 ## The problem it solves
 
 Your files end up spread across several clouds: some in OneDrive, some in Google Drive, some in Dropbox. At some point you want one full copy of everything, so you can stop paying for storage you no longer need.
