@@ -4,7 +4,11 @@ A free Mac app that copies your files from the cloud to an external drive, or on
 
 ## Why I built this
 
-I was looking at what I pay for personal cloud storage, and I had a 2 TB SSD lying around in my desk, doing nothing. I wanted to copy everything from Microsoft OneDrive to that SSD. It turned out to be much harder than it should be, so I built this small app to do it.
+As the year was closing, I looked at where my data actually lives. Over 650 GB in Microsoft OneDrive. Another 90 GB in Google Drive. And I already pay for the 2 TB iCloud tier. Three clouds, and no single place that had everything.
+
+I live in the Apple ecosystem, so iCloud was the obvious home for all of it. I also had a 2 TB SSD lying around in my desk, doing nothing. I wanted everything together in one place, on a drive I own.
+
+The plan was simple. Getting there wasn't. My Mac has a 512 GB disk, and you cannot download 740 GB to that. So I built Folder Ferry.
 
 ## The problem it solves
 
