@@ -39,6 +39,17 @@ Folder Ferry makes the trip in small loads. It downloads about 5 GB, copies it t
 
 Repeat it for each cloud, and everything ends up in one place.
 
+### What happens to files that are only online
+
+Most files in OneDrive and similar apps are not really on your Mac. You see the name in Finder with a cloud icon, but the contents are still online. You do not have to download anything or mark files as **Always Keep on This Device** first. Folder Ferry handles it for each batch:
+
+1. **Spot them.** macOS marks files that are online only, so the app knows which ones need downloading.
+2. **Bring them down.** The app opens each file and reads it from start to end. That makes macOS ask OneDrive, or whichever cloud app it belongs to, to download the real contents. It does this for 8 files at a time.
+3. **Copy and check.** Once a file is fully on your Mac, it is copied to the destination. The copy is read back and compared with the original.
+4. **Send them back.** The files it downloaded are set to online only again, which frees the space for the next batch. They stay safe in your cloud.
+
+Files that were already stored on your Mac are copied too, but the app leaves them on your Mac afterwards.
+
 ![The app with a few folders chosen](docs/screenshot.png)
 
 **Status: beta.** The copy logic is covered by automated tests, but few people have used the app with real accounts so far. Try the 1 GB trial first, and do not delete anything from your cloud until you have compared both sides and opened some files yourself.
