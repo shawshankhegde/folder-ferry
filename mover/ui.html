@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Folder Ferry</title>
+<style>
+:root{--bg:#e9eef2;--card:#fbfcfd;--ink:#14212b;--soft:#566773;--line:#d3dce2;--deep:#0d5c75;--ring:#8fbfce;--mid:#8fbfce;--track:#dde5ea;--ok:#1d7a4d;--warn:#8a5300;--warnbg:#fdf1dc;--bad:#a92f24;--badbg:#fbe7e4;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f171c;--card:#182228;--ink:#e8eff3;--soft:#9cafba;--line:#2b3942;--deep:#5cb8d3;--ring:#2f6577;--mid:#2f6577;--track:#24313a;--ok:#5fcb95;--warn:#f0bd6b;--warnbg:#342914;--bad:#ff9a8d;--badbg:#3a1f1c}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:40px 20px}
+main{max-width:680px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+h1{font-size:20px;margin:0;letter-spacing:-.01em}
+h2{font-size:17px;margin:22px 0 4px}
+p{margin:0}
+.soft{color:var(--soft)}
+.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin-bottom:16px}
+.route{display:grid;grid-template-columns:1fr 28px 1fr;gap:12px;align-items:end}
+.route svg{margin-bottom:11px;color:var(--soft)}
+.lab{display:block;font-weight:600;font-size:13px;margin-bottom:6px}
+.field{margin-top:18px}
+input[type=text],select{width:100%;height:42px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:0 12px}
+input[type=checkbox],input[type=radio]{accent-color:var(--deep);width:16px;height:16px;margin:0;flex:none}
+button{font:inherit;font-weight:600;min-height:42px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 18px;cursor:pointer}
+button.main{background:var(--deep);border-color:var(--deep);color:var(--card)}
+button:disabled,input:disabled{opacity:.45;cursor:default}
+button.quiet{border:0;color:var(--soft);padding:0 8px}
+button.link{border:0;min-height:24px;padding:0;color:var(--deep);font-size:13px;margin-top:8px}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.note{border-radius:9px;padding:12px 14px;margin-bottom:16px;background:var(--warnbg);color:var(--warn)}
+.note.bad{background:var(--badbg);color:var(--bad)}
+fieldset{border:0;padding:0;margin:18px 0 0}
+legend{padding:0}
+.opts{display:flex;flex-wrap:wrap;gap:8px 22px}
+.opt{display:flex;gap:8px;align-items:center}
+#tree{border:1px solid var(--line);border-radius:9px;margin-top:10px;max-height:320px;overflow:auto;padding:6px 4px}
+#tree ul{list-style:none;margin:0;padding:0}
+#tree ul ul{padding-left:22px}
+.row{display:flex;align-items:center;min-height:32px;gap:4px;padding-right:8px}
+.row label{display:flex;align-items:center;gap:9px;min-width:0;flex:1;padding:4px 0}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tog{min-height:28px;width:28px;padding:0;border:0;display:grid;place-items:center;flex:none;color:var(--soft)}
+.tog svg{transition:transform .15s}
+.tog[aria-expanded=true] svg{transform:rotate(90deg)}
+.none{padding:4px 0 6px 32px;color:var(--soft);font-size:13px}
+.big{font-size:38px;font-weight:650;letter-spacing:-.03em;line-height:1.15;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:14px;border-radius:7px;background:var(--track);overflow:hidden;margin:18px 0 12px}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--deep);transition:width .6s}
+#fillc{background:var(--mid)}
+.key b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;background:var(--mid)}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-variant-numeric:tabular-nums}
+td{padding:6px 0;border-top:1px solid var(--line)}
+td+td{text-align:right}
+details{margin-top:18px}
+summary{cursor:pointer;color:var(--soft);font-size:13px}
+pre{font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:var(--bg);border-radius:9px;padding:12px;margin:10px 0 0}
+.check{display:flex;gap:9px;font-size:14px;margin:16px 0 0;align-items:start}
+.check input{margin-top:3px}
+@media(max-width:560px){.route{grid-template-columns:1fr}.route svg{display:none}body{padding:20px 14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Folder Ferry</h1><p class="soft">Copies your cloud folders to an external drive or iCloud Drive, just as they are.</p></div>
+  <button class="quiet" id="quit">Quit</button>
+</header>
+<div id="msg" role="alert"></div>
+<section class="card">
+  <div class="route">
+    <div><label class="lab" for="src">Copy from</label><select id="src"></select></div>
+    <svg width="28" height="20" viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h23M18 3l7 7-7 7"/></svg>
+    <div><label class="lab" for="dst">Copy to</label><select id="dst"></select></div>
+  </div>
+  <button class="link" id="pick">Cloud not listed? Choose its folder</button>
+  <fieldset id="what"><legend class="lab">What to copy</legend>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="what" id="wall" checked> Everything</label>
+      <label class="opt"><input type="radio" name="what" id="wsome"> Only the folders I choose</label>
+    </div>
+    <div id="picker" hidden><div id="tree"></div><p class="soft small" style="margin-top:8px">Files sitting directly in a folder follow that folder's tick.</p></div>
+  </fieldset>
+  <div class="field"><label class="lab" for="tgt">Name of the new folder</label><input type="text" id="tgt" maxlength="100"></div>
+  <div id="scanres"></div>
+  <label class="check" id="unpinrow"><input type="checkbox" id="unpin"><span>Use OneDrive's own command to free space. Turn this on only if files stay on this Mac after copying. OneDrive will restart between batches.</span></label>
+  <div class="acts"><button id="scan">Check my files</button><button id="pilot">Try 1 GB first</button><button id="all">Copy everything</button></div>
+</section>
+<section class="card" id="prog" hidden>
+  <p class="soft" id="phase" aria-live="polite"></p>
+  <div id="meter"><p class="big" id="pct"></p>
+    <div class="bar" id="bar" role="progressbar" aria-label="Finished" aria-valuemin="0" aria-valuemax="100"><i id="fillc"></i><i id="fill"></i></div>
+    <div class="key"><span id="done"></span><span id="copied"><b></b><span id="copiedt"></span></span><span class="soft" id="rate"></span></div></div>
+  <div id="vres"></div>
+  <div class="acts"><button id="stop">Stop</button><button id="verify">Compare both sides</button><button id="show">Open the copy</button><button id="csv">Open the problem list</button></div>
+</section>
+<details><summary>Activity log</summary><pre id="log"></pre></details>
+<p class="soft small" style="margin-top:16px">Your original files are never changed or deleted, and nothing already at the destination is overwritten. Keep this Mac open, plugged in and online while copying, and keep any external drive connected. <span id="ver"></span></p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), TOKEN = location.hash.slice(1);
+const num = n => n.toLocaleString();
+const gb = b => b < 1e6 ? Math.ceil(b / 1e3) + " KB" : b < 1e9 ? (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + " MB" : (b / 1e9).toFixed(1) + " GB";
+const files = n => num(n) + (n === 1 ? " file" : " files");
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const once = (node, key, build) => { const k = JSON.stringify(key); if (node.dataset.k !== k) { node.dataset.k = k; node.replaceChildren(...build()); } };
+let st = null, gone = false, local = "";
+
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: body && JSON.stringify(body)});
+  return r.json();
+}
+
+/* ---- folder choices ----
+   rules maps a folder to ticked or not. The closest rule at or above a folder decides,
+   so a folder added later follows its parent. The empty name is the source itself. */
+let rules = {}, kids = {}, open = new Set([""]), rulesFor = null;
+const parent = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+const on = p => { for (;;) { if (p in rules) return rules[p]; if (!p) return true; p = parent(p); } };
+const under = (p, r) => r !== p && (!p || r.startsWith(p + "/"));
+const mixed = p => { const v = on(p); return Object.keys(rules).some(r => under(p, r) && rules[r] !== v); };
+function tick(p) {
+  const v = mixed(p) ? true : !on(p);
+  for (const r of Object.keys(rules)) if (r === p || under(p, r)) delete rules[r];
+  if (p ? on(p) !== v : !v) rules[p] = v;
+  local = ""; tree(); draw();
+}
+const chosen = () => $("wsome").checked ? Object.fromEntries(Object.entries(rules).sort()) : {};
+const nothing = () => { const r = chosen(); return r[""] === false && !Object.values(r).some(Boolean); };
+async function load(p) {
+  const src = $("src").value;
+  kids[p] = null; tree();
+  let r; try { r = await api("/api/folders", {source: src, path: p}); } catch { r = {}; }
+  if (src !== $("src").value) return;
+  kids[p] = r.folders || "error"; tree();
+}
+function row(p, name) {
+  const li = el("li"), d = el("div", null, "row"), t = el("button", null, "tog"), l = el("label"), c = el("input"), isOpen = open.has(p);
+  t.innerHTML = '<svg width="10" height="12" viewBox="0 0 10 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2l4 4-4 4"/></svg>';
+  t.setAttribute("aria-expanded", isOpen); t.setAttribute("aria-label", "Show folders in " + name); t.dataset.f = "t" + p;
+  t.onclick = () => { isOpen ? open.delete(p) : open.add(p); if (!isOpen && !Array.isArray(kids[p])) load(p); else tree(); };
+  if (Array.isArray(kids[p]) && !kids[p].length) t.style.visibility = "hidden";
+  c.type = "checkbox"; c.checked = on(p); c.indeterminate = mixed(p); c.disabled = !!(st && st.running); c.dataset.f = "c" + p;
+  c.onchange = () => tick(p);
+  l.append(c, el("span", name)); l.title = name; d.append(t, l); li.append(d);
+  if (isOpen) {
+    const k = kids[p];
+    if (Array.isArray(k)) { if (k.length) { const ul = el("ul"); k.forEach(n => ul.append(row(p ? p + "/" + n : n, n))); li.append(ul); } }
+    else li.append(el("p", k === "error" ? "These folders could not be read. Close and open this folder to try again." : "Loading folders", "none"));
+  }
+  return li;
+}
+function tree() {
+  const f = document.activeElement && document.activeElement.dataset.f, box = $("tree"), top = box.scrollTop, ul = el("ul"), s = $("src").selectedOptions[0];
+  ul.append(row("", "All of " + (s ? s.textContent : "it"))); box.replaceChildren(ul); box.scrollTop = top;
+  if (f) for (const e of box.querySelectorAll("[data-f]")) if (e.dataset.f === f) { e.focus({preventScroll: true}); break; }
+}
+function showPicker() {
+  $("picker").hidden = !$("wsome").checked;
+  if ($("wsome").checked) { if (!(("") in kids)) load(""); else tree(); }
+}
+
+function fill(id, list, first) {
+  const box = $(id), k = JSON.stringify(list.map(x => [x.path, x.name])), old = box.dataset.k ? box.value : first;
+  if (box.dataset.k === k) return;
+  box.dataset.k = k;
+  box.replaceChildren(...list.map(x => { const o = el("option", x.name); o.value = x.path; return o; }));
+  if (list.some(x => x.path === old)) box.value = old;
+}
+function left(s) { const h = s / 3600; return h > 36 ? `about ${Math.round(h / 24)} days left` : h >= 1.5 ? `about ${Math.round(h)} hours left` : `about ${Math.max(1, Math.round(s / 60))} minutes left`; }
+
+function draw() {
+  const s = st, i = s.info, run = s.running, last = i.last;
+  fill("src", i.sources, s.source || last.source); fill("dst", i.dests, s.dest || last.dest);
+  $("ver").textContent = "Version " + i.version + ".";
+  const src = $("src").value, dst = $("dst").value, from = i.sources.find(x => x.path === src), drive = i.dests.find(x => x.path === dst);
+  if (from && rulesFor !== src) {                       // a different source: bring back its folder choices and name
+    const first = rulesFor === null;
+    rulesFor = src; kids = {}; open = new Set([""]);
+    rules = {...(s.source === src && Object.keys(s.rules).length ? s.rules : i.rules[src] || {})};
+    $(Object.keys(rules).length ? "wsome" : "wall").checked = true;
+    $("tgt").value = s.source === src && s.target ? s.target : first && last.source === src && last.target ? last.target : from.folder;
+    showPicker();
+  }
+  const same = s.source === src && JSON.stringify(Object.entries(s.rules).sort()) === JSON.stringify(Object.entries(chosen()));
+  const scan = same ? s.scan : null, p = s.progress, mine = same && s.dest === dst && s.target === $("tgt").value.trim(), part = Object.keys(chosen()).length > 0, empty = nothing();
+  const web = Math.max(scan && scan.webdocs || 0, same && p && p.webdocs || 0);
+
+  const m = [];
+  if (!i.sources.length) m.push(["No cloud folders found. Install your cloud storage app, sign in, then come back here."]);
+  if (!i.dests.length) m.push(["Nowhere to copy to yet. Connect an external drive, or turn on iCloud Drive in System Settings."]);
+  if (s.phase === "space" && run) m.push([`Paused. ${s.where} needs ${gb(s.need)} more free space. Copying continues by itself once there is room.`]);
+  if (web) m.push([`${num(web)} web documents, such as Google Docs, Sheets or Dropbox Paper, are only links on a Mac, so they will not be copied. Export them from their website to keep them.`]);
+  if (local || s.error) m.push([local || s.error, 1]);
+  once($("msg"), m, () => m.map(([t, bad]) => el("div", t, "note" + (bad ? " bad" : ""))));
+
+  const ready = i.sources.length && !run && !empty, can = ready && i.dests.length, tried = mine && p && p.up_files > 0;
+  for (const id of ["src", "dst", "tgt", "unpin", "pick", "wall", "wsome"]) $(id).disabled = !!run;
+  if ($("tree").dataset.run !== String(!!run)) { $("tree").dataset.run = !!run; if ($("wsome").checked && "" in kids) tree(); }
+  $("scan").disabled = !ready; $("pilot").disabled = $("all").disabled = !can;
+  $("scan").textContent = run === "scan" ? "Checking" : scan ? "Check again" : "Check my files";
+  $("pilot").hidden = $("all").hidden = !scan && !tried;
+  $("unpinrow").hidden = $("all").hidden || !from || from.kind !== "onedrive";
+  $("scan").className = scan || tried ? "" : "main"; $("pilot").className = tried ? "" : "main"; $("all").className = tried ? "main" : "";
+  $("all").textContent = tried ? "Copy the rest" : part ? "Copy chosen folders" : "Copy everything";
+
+  once($("scanres"), [scan, drive && drive.name, scan && drive && drive.free < scan.bytes], () => {
+    if (!scan) return [];
+    const out = [el("h2", `${gb(scan.bytes)} in ${files(scan.files)} and ${num(scan.folders)} ${scan.folders === 1 ? "folder" : "folders"}`)];
+    if (drive) out.push(el("p", dst === "icloud" ? `Make sure your iCloud plan has at least ${gb(scan.bytes)} free.` : drive.free < scan.bytes ? `${drive.name} has ${gb(drive.free)} free, which is not enough for all of it. Choose fewer folders or use a bigger drive.` : `${drive.name} has ${gb(drive.free)} free, so it will fit.`, "soft"));
+    const t = el("table"), top = scan.types.slice(0, 5), rest = scan.types.slice(5);
+    if (rest.length) top.push(["Everything else", rest.reduce((a, r) => a + r[1], 0), rest.reduce((a, r) => a + r[2], 0)]);
+    for (const r of top) { const tr = el("tr"); tr.append(el("td", r[0] === "(none)" ? "No file type" : r[0]), el("td", files(r[1])), el("td", gb(r[2]))); t.append(tr); }
+    if (top.length) out.push(t);
+    if (scan.notes.length) { const d = el("details"), n = scan.notes.length + scan.more; d.append(el("summary", n === 1 ? "1 item will be skipped" : `${num(n)} items will be skipped`), el("pre", scan.notes.join("\n"))); out.push(d); }
+    return out;
+  });
+
+  $("prog").hidden = !(run === "copy" || run === "verify" || mine && (p || s.verify));
+  const cloud = s.dest === "icloud", place = cloud ? "in iCloud" : "on the drive";
+  const q = p || {total_files: 0, total_bytes: 0, up_files: 0, up_bytes: 0, copied_bytes: 0, issues: 0, webdocs: 0}, all = q.total_files && q.up_files >= q.total_files && !q.issues;
+  const pc = q.total_bytes ? 100 * q.up_bytes / q.total_bytes : all ? 100 : 0;
+  $("phase").textContent = run === "verify" ? "Comparing both sides"
+    : run === "copy" ? (s.stopped ? "Stopping after the current step" : s.phase === "space" ? "Paused for disk space" : s.phase === "upload" ? `Waiting for iCloud to upload ${files(s.waiting)}` : s.phase === "copy" ? "Copying" : "Getting ready")
+    : s.stopped ? "Stopped. Start again whenever you like, it picks up where it left off."
+    : all ? (part ? "Your chosen folders are " : "Everything is ") + place + (q.webdocs ? ", except web documents" : "")
+    : s.finished === "copy" ? (s.limit ? "Trial finished. Check the copy, then copy the rest." : "Finished this pass. Some files still need attention, so compare both sides.") : "";
+  $("meter").hidden = !p;
+  const shown = pc >= 99.95 && !all ? 99.9 : pc;
+  $("pct").textContent = shown.toFixed(shown > 0 && shown < 100 ? 1 : 0) + "%";
+  $("bar").setAttribute("aria-valuenow", Math.floor(shown)); $("fill").style.width = pc + "%"; $("fillc").style.width = (cloud && q.total_bytes ? 100 * q.copied_bytes / q.total_bytes : 0) + "%";
+  $("done").textContent = `${gb(q.up_bytes)} of ${gb(q.total_bytes)} ${cloud ? "uploaded" : "copied and checked"}, ${files(q.up_files)}`;
+  $("copied").hidden = !cloud; $("copiedt").textContent = `${gb(q.copied_bytes)} copied`;
+  $("rate").textContent = [run === "copy" && s.speed ? `${(s.speed / 1e6).toFixed(1)} MB per second` : "", run === "copy" && s.eta && !s.limit ? left(s.eta) : "", q.issues ? `${num(q.issues)} skipped` : ""].filter(Boolean).join(", ");
+  const v = s.verify;
+  once($("vres"), v, () => {
+    if (!v) return [];
+    const bad = v.problems.length, h = el("h2", bad ? `${files(v.good)} match. Some need attention.` : `All ${files(v.good)} match`);
+    h.style.color = `var(${bad ? "--warn" : "--ok"})`;
+    if (!bad) return [h];
+    const t = el("table");
+    for (const r of v.problems) { const tr = el("tr"); tr.append(el("td", r[0][0].toUpperCase() + r[0].slice(1)), el("td", num(r[1]))); t.append(tr); }
+    return [h, t];
+  });
+  $("stop").hidden = !run; $("stop").disabled = s.stopped; $("verify").hidden = !!run || !p && !v; $("show").hidden = !p; $("csv").hidden = !(v && v.problems.length);
+  const lg = $("log"), text = s.log.join("\n");
+  if (lg.textContent !== text) { lg.textContent = text; lg.scrollTop = lg.scrollHeight; }
+  document.title = run === "copy" && p ? shown.toFixed(1) + "% Folder Ferry" : "Folder Ferry";
+}
+
+async function poll() {
+  if (gone) return;
+  let r;
+  try { r = await api("/api/state"); if (!r.info) throw 0; }
+  catch { delete $("msg").dataset.k; $("msg").replaceChildren(el("div", "Folder Ferry is not running. Open the app again to continue.", "note")); return; }
+  st = r; draw();
+}
+async function go(cmd, extra = {}) {
+  local = (await api("/api/start", {cmd, source: $("src").value, dest: $("dst").value, target: $("tgt").value, rules: chosen(), unpin: $("unpin").checked && !$("unpinrow").hidden, ...extra})).error || "";
+  poll();
+}
+$("scan").onclick = () => go("scan");
+$("pilot").onclick = () => go("copy", {pilot: true});
+$("all").onclick = () => go("copy");
+$("verify").onclick = () => go("verify");
+$("stop").onclick = async () => { await api("/api/stop", {}); poll(); };
+$("show").onclick = () => api("/api/show", {what: "folder"});
+$("csv").onclick = () => api("/api/show", {what: "csv"});
+$("src").onchange = $("dst").onchange = () => { local = ""; if (st) draw(); };
+$("tgt").oninput = () => { local = ""; if (st) draw(); };
+$("wall").onchange = $("wsome").onchange = () => { local = ""; showPicker(); if (st) draw(); };
+$("pick").onclick = async () => {
+  $("pick").textContent = "Choose a folder in the window that opened";
+  const r = await api("/api/pick", {}); $("pick").textContent = "Cloud not listed? Choose its folder";
+  if (r.path) { await poll(); $("src").value = r.path; draw(); }
+};
+$("quit").onclick = async () => {
+  if (st && st.running && !confirm("Stop copying and quit? You can continue later.")) return;
+  gone = true; await api("/api/quit", {});
+  document.querySelector("main").replaceChildren(el("h1", "Folder Ferry has quit"), el("p", "You can close this tab.", "soft"));
+};
+poll(); setInterval(poll, 1500);
+</script>
+</body>
+</html>

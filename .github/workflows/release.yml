@@ -1,0 +1,89 @@
+# Push a tag such as v2.0.0 to build the apps and prepare a draft release.
+# Signing is optional. Without the secrets below, the apps are built unsigned.
+#   MAC_CERT_P12        Developer ID Application certificate, exported as .p12, then base64
+#   MAC_CERT_PASSWORD   password of that .p12
+#   SIGN_IDENTITY       for example: Developer ID Application: Your Name (TEAMID)
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   for notarization
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {os: macos-15, chip: apple_silicon}
+          - {os: macos-15-intel, chip: intel}
+    runs-on: ${{ matrix.os }}
+    env:
+      MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+      SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check that the tag matches the app version
+        run: python -c "import sys; sys.path.insert(0, 'packaging'); from info import VERSION; assert '$GITHUB_REF_NAME' == 'v' + VERSION, VERSION"
+      - run: python -m unittest discover -s tests
+      - name: Load signing certificate
+        if: env.MAC_CERT_P12 != ''
+        env:
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/sign.keychain-db"; PASS="$(uuidgen)"
+          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$PASS" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+      - run: pip install pyinstaller==6.22.3
+      - run: pyinstaller --noconfirm packaging/app.spec
+      - name: Check that the built app starts
+        run: |
+          FOLDER_FERRY_NO_BROWSER=1 "dist/Folder Ferry.app/Contents/MacOS/FolderFerry" & APP=$!
+          sleep 8
+          curl -fsS http://127.0.0.1:47615/ | grep -q "Folder Ferry"
+          kill $APP
+          mkdir -p "$RUNNER_TEMP/a" && echo hi > "$RUNNER_TEMP/a/b.txt"
+          "dist/Folder Ferry.app/Contents/MacOS/FolderFerry" --engine scan --source "$RUNNER_TEMP/a" | grep -q "1 files"
+      - name: Zip
+        run: ditto -c -k --keepParent "dist/Folder Ferry.app" "Folder_Ferry_${{ matrix.chip }}.zip"
+      - name: Notarize
+        if: env.MAC_CERT_P12 != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          ZIP="Folder_Ferry_${{ matrix.chip }}.zip"
+          xcrun notarytool submit "$ZIP" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "dist/Folder Ferry.app"
+          rm "$ZIP" && ditto -c -k --keepParent "dist/Folder Ferry.app" "$ZIP"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.chip }}
+          path: Folder_Ferry_*.zip
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Prepare a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out && shasum -a 256 *.zip > SHA256SUMS.txt && cd ..
+          gh release create "$GITHUB_REF_NAME" out/* --draft --generate-notes --title "$GITHUB_REF_NAME"
