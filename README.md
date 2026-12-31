@@ -1,6 +1,6 @@
 # Folder Ferry
 
-A free Mac app that copies your files from the cloud to an external drive, or on to iCloud Drive, folder for folder, without filling up your Mac.
+A free Mac app that copies your files from the cloud to an external drive, or on to iCloud Drive, folder for folder, without filling up your Mac. **It runs entirely on your Mac, with no middleman.**
 
 ## The problem it solves
 
@@ -14,11 +14,20 @@ That sounds simple, but there is no easy, built in way to do it. The usual route
 
 It is slow, it is easy to lose track of what has been copied, and **your computer's own storage sets the limit**. You cannot download 600 GB to a laptop with 200 GB free.
 
-Other tools can move files between clouds, but many ask you to connect your accounts to someone else's service, or to be comfortable with a command line. Folder Ferry was built for people who want neither.
+## Why not use an online transfer service?
+
+Online services can move files from one cloud to another, but you have to give them access to your accounts, and your files pass through their servers. Photos, tax papers, IDs: you are trusting a company you may know little about with all of it, and you cannot see for yourself how it is handled.
+
+Folder Ferry takes that question away:
+
+* **No middleman.** Files go from your cloud to your Mac to the place you choose. No other company is involved.
+* **No new access to grant.** It uses the cloud apps you have already installed and signed in to. It never sees your passwords.
+* **No account, no tracking, no server.** There is nothing to sign up for and nowhere for your data to go.
+* **Open source.** You do not have to take our word for it. Anyone can read the code.
 
 ## How it works
 
-Folder Ferry makes the trip in small loads. It downloads about 5 GB, copies it to the destination, checks every copy, frees the space on your Mac, then goes back for more. Your Mac only needs room for the current load, however much you have in the cloud. It works through the cloud apps already on your Mac, so your files and passwords never pass through another company.
+Folder Ferry makes the trip in small loads. It downloads about 5 GB, copies it to the destination, checks every copy, frees the space on your Mac, then goes back for more. Your Mac only needs room for the current load, however much you have in the cloud.
 
 Repeat it for each cloud, and everything ends up in one place.
 
