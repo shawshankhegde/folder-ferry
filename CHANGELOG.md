@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0
+
+* New, experimental: copy straight from one cloud to another, such as OneDrive to Google Drive
+* Space is freed and files are called done only after macOS reports them as uploaded
+* If uploads catch up while the app is paused for space, it now frees that space and carries on
+* Upload errors, such as a full cloud plan, are shown
+
 ## 2.2.0
 
 * Renamed from Cloud to SSD Mover to Folder Ferry. Progress and folder choices carry over

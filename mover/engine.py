@@ -19,7 +19,7 @@ It never deletes or changes anything at the source, never overwrites a file at
 the destination, and never handles a password. Stop with Ctrl+C whenever you
 like. Run the same command again to resume.
 """
-import argparse, csv, fcntl, hashlib, json, os, signal, shutil, sqlite3, subprocess, sys, tempfile, threading, time
+import argparse, csv, errno, fcntl, hashlib, json, os, signal, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,7 +27,7 @@ from pathlib import Path
 HOME = Path.home()
 GB = 1000 ** 3
 SF_DATALESS = 0x40000000          # macOS flag: file is online only
-ICLOUD_MAX = 50 * GB              # largest file iCloud Drive accepts
+LARGEST = {"iCloud Drive": 50 * GB, "OneDrive": 250 * GB}      # biggest single file each cloud accepts
 STOP = threading.Event()          # tells running downloads to give up
 STALL = 30 * 60                   # seconds without upload progress before moving on
 STATE = HOME / ".folder_ferry.sqlite"          # main() makes this specific to source and target
@@ -62,9 +62,15 @@ ObjC.import("Foundation");
 function run(argv) {
   const s = $.NSString.stringWithContentsOfFileEncodingError(argv[0], 4, null).js;
   return s.split("\\0").filter(p => p).map(p => {
-    const v = Ref();
-    $.NSURL.fileURLWithPath(p).getResourceValueForKeyError(v, "NSURLUbiquitousItemIsUploadedKey", null);
-    try { return v[0].js ? "1" : "0"; } catch (e) { return "0"; }
+    const url = $.NSURL.fileURLWithPath(p), read = key => {
+      const v = Ref();
+      try { return url.getResourceValueForKeyError(v, key, null) ? v[0] : undefined; } catch (e) { return undefined; }
+    };
+    const yes = v => { try { return !!v.js; } catch (e) { return false; } };
+    if (!yes(read("NSURLIsUbiquitousItemKey"))) return "?";
+    if (yes(read("NSURLUbiquitousItemIsUploadedKey"))) return yes(read("NSURLUbiquitousItemIsUploadingKey")) ? "0" : "1";
+    try { const e = read("NSURLUbiquitousItemUploadingErrorKey"); if (e && !e.isNil() && e.code) return "e"; } catch (e) {}
+    return "0";
   }).join("");
 }
 '''
@@ -203,8 +209,8 @@ def read_through(p):
     return h.hexdigest()
 
 
-def wait_for_space(needs, reserve):
-    """needs: [(path, bytes)]. Needs on the same disk are added together."""
+def wait_for_space(needs, reserve, relief=None):
+    """needs: [(path, bytes)]. Needs on the same disk are added together. relief may free some while waiting."""
     told = 0
     while True:
         per_disk = {}
@@ -218,6 +224,8 @@ def wait_for_space(needs, reserve):
                  if free_bytes(q) < b + reserve]
         if not short:
             return
+        if relief:
+            relief()
         if time.time() - told > 900:
             for q, b in short:
                 say(f"PAUSED: need {b / GB:.1f} GB more on the disk holding {q}. "
@@ -261,10 +269,10 @@ def free_local(paths, unpin, where):
                else f"In Finder, right click them in {where} and choose Remove Download."))
 
 
-def uploaded(paths):
-    """The subset of paths that iCloud says are fully uploaded."""
+def upload_status(paths):
+    """One mark for each path, from macOS: 1 uploaded, 0 not yet, e upload error, ? not known to the cloud app."""
     if not paths:
-        return set()
+        return ""
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
         f.write("\0".join(paths))
     try:
@@ -274,36 +282,49 @@ def uploaded(paths):
         os.unlink(f.name)
     marks = r.stdout.strip()
     if r.returncode or len(marks) != len(paths):
-        say("WARNING could not read iCloud upload status: " + (r.stderr.strip() or "unexpected answer"))
-        return set()
-    return {p for p, m in zip(paths, marks) if m == "1"}
+        say("WARNING could not read the upload status: " + (r.stderr.strip() or "unexpected answer"))
+        return "?" * len(paths)
+    return marks
 
 
 def settle(db, pairs, wait):
-    """Wait for uploads, note them, then free iCloud's local copies. pairs: {source: dest}"""
+    """Wait for uploads, note them, then free the local copies. pairs: {source: dest}"""
+    name = service(DEST)
     pending, last, told = dict(pairs), time.time(), 0
+    if pending and wait:
+        time.sleep(10)                        # let the cloud app notice new files before trusting its answer
     while pending:
-        up = uploaded(list(pending.values()))
-        done = [s for s, d in pending.items() if d in up]
+        marks = upload_status(list(pending.values()))
+        done = [s for s, m in zip(list(pending), marks) if m == "1"]
+        emit(uperrors=marks.count("e"))
         if done:
             db.executemany("UPDATE files SET status='uploaded' WHERE path=?", [(s,) for s in done])
             db.commit()
             for s in done:
                 bump("up", os.stat(s).st_size)
             emit(progress=PROG)
-            free_local([pending.pop(s) for s in done], False, "iCloud Drive")
+            free_local([pending.pop(s) for s in done], False, name)
             last = time.time()
         if not pending or not wait:
             break
-        if time.time() - last > STALL:
-            say(f"No upload progress for {STALL // 60} minutes. Moving on, "
-                f"{len(pending)} files will be checked again later.")
+        silent = set(marks) == {"?"}             # nothing at all is known, so a long wait would not help
+        if time.time() - last > (STALL / 10 if silent else STALL):
+            say(f"{name} has not reported any finished upload for a while. Moving on, "
+                f"{len(pending)} files will be checked again later."
+                + (f" {marks.count('e')} have an upload error, so check that {name} has free space."
+                   if "e" in marks else ""))
             break
         if time.time() - told > 300:
-            say(f"Waiting for iCloud to upload {len(pending):,} files")
+            say(f"Waiting for {name} to upload {len(pending):,} files")
             told = time.time()
         emit(phase="upload", waiting=len(pending))
         time.sleep(20)
+
+
+def settle_all(db, src, dest_of):
+    """Look again at every copy whose upload was not confirmed yet."""
+    settle(db, {p: str(dest_of(p)) for (p,) in db.execute("SELECT path FROM files WHERE status='copied'").fetchall()
+                if os.path.exists(p) and dest_of(p).exists()}, wait=False)
 
 
 def free_downloads(db, unpin, where):
@@ -317,12 +338,12 @@ def free_downloads(db, unpin, where):
 
 
 def copy_one(p, dest, sha):
-    """Copy outside iCloud first, check it, then move into place. Returns the SHA-256."""
+    """Copy outside the cloud folder first, check it, then move into place. Returns the SHA-256."""
     if dest.exists():
         if dest.is_dir() or os.stat(dest).st_size != os.stat(p).st_size or read_through(dest) != sha:
             raise FileExistsError("a different item with this name is already there")
         return sha
-    part = (STAGING if DEST == ICLOUD else DEST / ".folder_ferry") / "current.part"
+    part = (STAGING if service(DEST) else DEST / ".folder_ferry") / "current.part"
     shutil.copyfile(p, part)
     with open(part, "rb+") as f:
         os.fsync(f.fileno())                  # make sure it is really on the disk
@@ -332,7 +353,17 @@ def copy_one(p, dest, sha):
     born = getattr(st, "st_birthtime", st.st_mtime)
     os.utime(part, (born, born))              # on a Mac this also moves the creation date back
     os.utime(part, (st.st_atime, st.st_mtime))
-    os.rename(part, dest)
+    try:
+        os.rename(part, dest)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        shutil.copyfile(part, dest)           # the cloud folder lives on another disk
+        if read_through(dest) != sha:
+            dest.unlink()
+            raise OSError("copy did not match the original")
+        os.utime(dest, (st.st_atime, st.st_mtime))
+        part.unlink()
     return sha
 
 
@@ -355,11 +386,13 @@ def check_dest():
         if not ICLOUD.is_dir():
             sys.exit("iCloud Drive is not turned on for this Mac.")
     elif not DEST.is_dir():
-        sys.exit(f"{DEST.name} is not connected. Reconnect it, then start again to resume.")
+        sys.exit(f"The {service(DEST)} folder is not available. Open its app, then start again to resume."
+                 if service(DEST) else f"{DEST.name} is not connected. Reconnect it, then start again to resume.")
 
 
 def cmd_scan(a):
     src, n, size, cloud, folders, odd, web = find_source(a.source), Counter(), Counter(), 0, 0, [], 0
+    limit = LARGEST.get(service(DEST), float("inf"))
     for d, names, skips in walk(src):
         folders += Path(d) != src
         web += sum(why == WEB_DOC for _, why in skips)
@@ -370,8 +403,8 @@ def cmd_scan(a):
             n[ext] += 1
             size[ext] += s
             cloud += s if online_only(p) else 0
-            if a.icloud and s > ICLOUD_MAX:
-                odd.append(f"over iCloud's 50 GB file limit: {p}")
+            if s > limit:
+                odd.append(f"too big for {service(DEST)}, the limit is {limit // GB} GB: {p}")
     print(f"\nFrom: {src}")
     if a.dest:
         print(f"To:   {DEST / TARGET}")
@@ -427,7 +460,7 @@ def copy_batch(db, src, jobs, dest_of, cloud, pairs):
 def cmd_copy(a):
     src, db = find_source(a.source), open_db()
     check_dest()
-    cloud, root = DEST == ICLOUD, DEST / TARGET
+    cloud, root, largest = bool(service(DEST)), DEST / TARGET, LARGEST.get(service(DEST), float("inf"))
     STAGING.mkdir(exist_ok=True)
     lock = open(STAGING / "lock", "w")
     try:
@@ -467,8 +500,8 @@ def cmd_copy(a):
                 pending[p] = str(dest_of(p))
                 bump("copied", s)
             elif was != "uploaded":
-                if cloud and s > ICLOUD_MAX:
-                    record(db, p, "too large", note="over iCloud's 50 GB file limit")
+                if s > largest:
+                    record(db, p, "too large", note=f"over the {largest // GB} GB file limit")
                     PROG["issues"] += 1
                 else:
                     todo.append(p)
@@ -484,7 +517,7 @@ def cmd_copy(a):
         check_dest()
         fetch = size if any(map(online_only, batch)) else 0        # cloud apps download to this Mac first
         if cloud:
-            wait_for_space([(HOME, fetch), (DEST, size)], a.reserve_gb * GB)
+            wait_for_space([(HOME, fetch), (DEST, size)], a.reserve_gb * GB, lambda: settle_all(db, src, dest_of))
         else:
             wait_for_space([(HOME, fetch)], a.reserve_gb * GB)
             wait_for_space([(DEST, size)], 2 * GB)
@@ -509,8 +542,9 @@ def cmd_copy(a):
             f"{free_bytes(HOME) / GB:.0f} GB free on this Mac")
         if limit and done >= limit:
             break
-    settle(db, {p: str(dest_of(p)) for (p,) in db.execute("SELECT path FROM files WHERE status='copied'")
-                if os.path.exists(p) and dest_of(p).exists()}, wait=True)
+    if cloud:
+        settle(db, {p: str(dest_of(p)) for (p,) in db.execute("SELECT path FROM files WHERE status='copied'").fetchall()
+                    if os.path.exists(p) and dest_of(p).exists()}, wait=True)
     summary(db)
 
 
@@ -518,7 +552,7 @@ def cmd_verify(a):
     check_dest()
     src, db, root = find_source(a.source), open_db(), DEST / TARGET
     bad, good, folders = [], 0, 0
-    cloud = DEST == ICLOUD
+    cloud = bool(service(DEST))
     recheck = {} if not cloud else {p: str(root / os.path.relpath(p, src)) for (p,) in
                db.execute("SELECT path FROM files WHERE status='copied'")
                if os.path.exists(p) and (root / os.path.relpath(p, src)).exists()}
@@ -558,7 +592,7 @@ def cmd_verify(a):
 def summary(db):
     print("\nTotals so far")
     for s, n, b in db.execute("SELECT status, count(*), sum(size) FROM files GROUP BY status ORDER BY 2 DESC"):
-        s = "done" if s == "uploaded" and DEST != ICLOUD else s
+        s = "done" if s == "uploaded" and not service(DEST) else s
         print(f"   {s:<12}{n:>9,} files{b / GB:>10.1f} GB")
     print()
 
@@ -571,7 +605,7 @@ def main(argv=None):
     ap.add_argument("--include", action="append", default=[], metavar="FOLDER", help="copy this folder")
     ap.add_argument("--exclude", action="append", default=[], metavar="FOLDER", help="leave this folder out")
     ap.add_argument("--target", default=TARGET, help="folder to create at the destination")
-    ap.add_argument("--dest", help="external drive, such as /Volumes/MySSD, or the word icloud for iCloud Drive")
+    ap.add_argument("--dest", help="external drive, such as /Volumes/MySSD, the word icloud for iCloud Drive, or another cloud's folder")
     ap.add_argument("--batch-gb", type=float, default=5)
     ap.add_argument("--parallel", type=int, default=8, help="how many files to download at once")
     ap.add_argument("--reserve-gb", type=float, default=25, help="free space never to go below")
@@ -597,6 +631,8 @@ def main(argv=None):
         RULES[""] = False                     # naming folders to include means only those
     if a.dest:
         DEST = Path(a.dest)
+    elif not a.icloud:
+        DEST = Path("/Volumes")               # only checking files, with no destination yet
     here, there = Path(a.source).resolve(), (DEST / TARGET).resolve()
     if here == there or here in there.parents or there in here.parents:
         sys.exit("The source and the destination overlap. Choose a different folder or drive.")

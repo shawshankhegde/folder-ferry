@@ -16,11 +16,13 @@ class Base(unittest.TestCase):
         self.ssd = self.home / "SSD"
         self.ssd.mkdir()
         self.old = {k: getattr(m, k) for k in ("HOME", "ICLOUD", "STAGING", "STATE", "DEST", "TARGET", "RULES",
-                                               "PROG", "online_only", "free_local", "copy_one", "uploaded", "STALL")}
+                                               "PROG", "online_only", "free_local", "copy_one", "upload_status", "STALL")}
         self.addCleanup(lambda: [setattr(m, k, v) for k, v in self.old.items()])
         m.HOME, m.ICLOUD, m.STAGING = self.home, self.home / "iCloud", self.home / "tmp"
         m.STATE, m.DEST, m.TARGET, m.RULES = self.home / "s.db", self.ssd, "Copy", {}
         m.STOP.clear()
+        self.addCleanup(setattr, m.time, "sleep", m.time.sleep)
+        m.time.sleep = lambda s: None
         self.fresh()
         self.local = set()                    # files the pretend cloud app has downloaded
         m.online_only = lambda p: str(p).startswith(str(self.src)) and str(p) not in self.local
@@ -159,12 +161,67 @@ class Copying(Base):
         self.write("a.txt")
         m.ICLOUD.mkdir()
         m.DEST, m.STALL = m.ICLOUD, -1
-        m.uploaded = lambda ps: set()
+        m.upload_status = lambda ps: "0" * len(ps)
         self.run_("copy", dest=None, icloud=True)
         self.assertEqual(self.status(), {"a.txt": "copied"})
-        m.uploaded = set
+        m.upload_status = lambda ps: "1" * len(ps)
         self.run_("copy", dest=None, icloud=True)
         self.assertEqual(self.status(), {"a.txt": "uploaded"})
+
+
+class ToAnotherCloud(Base):
+    def setUp(self):
+        super().setUp()
+        m.DEST = self.home / "Library/CloudStorage/GoogleDrive-a@b.c/My Drive"
+        m.DEST.mkdir(parents=True)
+        self.freed = []
+        m.free_local = lambda ps, unpin, where: (self.freed.extend((where, os.path.basename(p)) for p in ps),
+                                                 self.local.difference_update(ps))
+        for i in range(4):
+            self.write(f"{i}.txt", bytes([i]))
+        self.go = lambda **k: self.run_("copy", dest=str(m.DEST), **k)
+
+    def test_done_only_after_upload_and_then_freed(self):
+        marks = iter(["0000", "1100", "01", "1"])
+        m.upload_status = lambda ps: next(marks)
+        self.go()
+        self.assertEqual(set(self.status().values()), {"uploaded"})
+        self.assertEqual(sorted(n for w, n in self.freed if w == "Google Drive"), [f"{i}.txt" for i in range(4)])
+        self.assertFalse((m.DEST / ".folder_ferry").exists(), "no working folder may be uploaded")
+
+    def test_never_freed_or_called_done_without_confirmation(self):
+        m.STALL = -1
+        for mark in "?0e":
+            m.upload_status = lambda ps, mark=mark: mark * len(ps)
+            self.go()
+            self.assertEqual(set(self.status().values()), {"copied"})
+        self.assertEqual([x for x in self.freed if x[0] == "Google Drive"], [])
+        self.assertIn("0 files match", self.run_("verify"))
+
+    def test_late_uploads_free_space_while_paused(self):
+        m.STALL, state = -1, {"up": False, "free": 100 * m.GB}
+        m.upload_status = lambda ps: ("1" if state["up"] else "0") * len(ps)
+        real, m.free_bytes = m.free_bytes, lambda p: state["free"]
+        self.addCleanup(setattr, m, "free_bytes", real)
+        self.go(limit_gb=2 / 1e9)
+        self.assertEqual(set(self.status().values()), {"copied"})
+        state.update(up=False, free=0)
+
+        def tick(s):
+            if s == 60:
+                state["up"] = True
+        m.time.sleep = tick
+        free, m.free_local = m.free_local, lambda ps, u, w: (free(ps, u, w), state.update(free=100 * m.GB) if ps and w == "Google Drive" else None)
+        self.go()
+        self.assertEqual(set(self.status().values()), {"uploaded"})
+
+    def test_too_big_for_the_cloud(self):
+        old, m.LARGEST = m.LARGEST, {"Google Drive": 0}
+        self.addCleanup(setattr, m, "LARGEST", old)
+        m.GB, keep = 1, m.GB
+        self.addCleanup(setattr, m, "GB", keep)
+        self.go(limit_gb=None)
+        self.assertEqual(set(self.status().values()), {"too large"})
 
 
 class Choosing(Base):
@@ -255,6 +312,13 @@ class CommandLine(Base):
             m.main(["scan", "--source", str(self.src), "--include", "A/"])
         self.assertIn("1 files in 1 folders", out.getvalue())
         self.assertEqual(m.RULES, {"A": True, "": False})
+
+    def test_icloud_can_be_checked_before_choosing_a_destination(self):
+        self.write("a.txt", root=m.ICLOUD)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            m.main(["scan", "--source", str(m.ICLOUD)])
+        self.assertIn("1 files", out.getvalue())
 
     def test_outside_paths_are_refused(self):
         for bad in ("../x", "/etc"):

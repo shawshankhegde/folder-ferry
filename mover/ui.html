@@ -170,7 +170,12 @@ function fill(id, list, first) {
   const box = $(id), k = JSON.stringify(list.map(x => [x.path, x.name])), old = box.dataset.k ? box.value : first;
   if (box.dataset.k === k) return;
   box.dataset.k = k;
-  box.replaceChildren(...list.map(x => { const o = el("option", x.name); o.value = x.path; return o; }));
+  const make = x => { const o = el("option", x.name); o.value = x.path; return o; };
+  const groups = [["External drives", "drive"], ["Apple", "icloud"], ["Other clouds, experimental", "cloud"]];
+  box.replaceChildren(...(id === "dst" ? groups.flatMap(([label, kind]) => {
+    const part = list.filter(x => x.kind === kind), g = el("optgroup");
+    g.label = label; g.append(...part.map(make)); return part.length ? [g] : [];
+  }) : list.map(make)));
   if (list.some(x => x.path === old)) box.value = old;
 }
 function left(s) { const h = s / 3600; return h > 36 ? `about ${Math.round(h / 24)} days left` : h >= 1.5 ? `about ${Math.round(h)} hours left` : `about ${Math.max(1, Math.round(s / 60))} minutes left`; }
@@ -196,11 +201,13 @@ function draw() {
   if (!i.sources.length) m.push(["No cloud folders found. Install your cloud storage app, sign in, then come back here."]);
   if (!i.dests.length) m.push(["Nowhere to copy to yet. Connect an external drive, or turn on iCloud Drive in System Settings."]);
   if (s.phase === "space" && run) m.push([`Paused. ${s.where} needs ${gb(s.need)} more free space. Copying continues by itself once there is room.`]);
+  if (drive && drive.kind === "cloud" && !run) m.push([`Copying to ${drive.name} is experimental. Try 1 GB first, then check the files on that cloud's website before you copy the rest.`]);
+  if (s.uperrors && run) m.push([`${s.cloud} could not upload ${files(s.uperrors)} yet. Check that it has enough free space.`]);
   if (web) m.push([`${num(web)} web documents, such as Google Docs, Sheets or Dropbox Paper, are only links on a Mac, so they will not be copied. Export them from their website to keep them.`]);
   if (local || s.error) m.push([local || s.error, 1]);
   once($("msg"), m, () => m.map(([t, bad]) => el("div", t, "note" + (bad ? " bad" : ""))));
 
-  const ready = i.sources.length && !run && !empty, can = ready && i.dests.length, tried = mine && p && p.up_files > 0;
+  const ready = i.sources.length && !run && !empty, can = ready && i.dests.length, tried = mine && p && (p.up_files > 0 || p.copied_files > 0);
   for (const id of ["src", "dst", "tgt", "unpin", "pick", "wall", "wsome"]) $(id).disabled = !!run;
   if ($("tree").dataset.run !== String(!!run)) { $("tree").dataset.run = !!run; if ($("wsome").checked && "" in kids) tree(); }
   $("scan").disabled = !ready; $("pilot").disabled = $("all").disabled = !can;
@@ -213,7 +220,7 @@ function draw() {
   once($("scanres"), [scan, drive && drive.name, scan && drive && drive.free < scan.bytes], () => {
     if (!scan) return [];
     const out = [el("h2", `${gb(scan.bytes)} in ${files(scan.files)} and ${num(scan.folders)} ${scan.folders === 1 ? "folder" : "folders"}`)];
-    if (drive) out.push(el("p", dst === "icloud" ? `Make sure your iCloud plan has at least ${gb(scan.bytes)} free.` : drive.free < scan.bytes ? `${drive.name} has ${gb(drive.free)} free, which is not enough for all of it. Choose fewer folders or use a bigger drive.` : `${drive.name} has ${gb(drive.free)} free, so it will fit.`, "soft"));
+    if (drive) out.push(el("p", drive.kind !== "drive" ? `Make sure your ${drive.kind === "icloud" ? "iCloud" : "plan for that cloud"} ${drive.kind === "icloud" ? "plan " : ""}has at least ${gb(scan.bytes)} free.` : drive.free < scan.bytes ? `${drive.name} has ${gb(drive.free)} free, which is not enough for all of it. Choose fewer folders or use a bigger drive.` : `${drive.name} has ${gb(drive.free)} free, so it will fit.`, "soft"));
     const t = el("table"), top = scan.types.slice(0, 5), rest = scan.types.slice(5);
     if (rest.length) top.push(["Everything else", rest.reduce((a, r) => a + r[1], 0), rest.reduce((a, r) => a + r[2], 0)]);
     for (const r of top) { const tr = el("tr"); tr.append(el("td", r[0] === "(none)" ? "No file type" : r[0]), el("td", files(r[1])), el("td", gb(r[2]))); t.append(tr); }
@@ -223,13 +230,14 @@ function draw() {
   });
 
   $("prog").hidden = !(run === "copy" || run === "verify" || mine && (p || s.verify));
-  const cloud = s.dest === "icloud", place = cloud ? "in iCloud" : "on the drive";
-  const q = p || {total_files: 0, total_bytes: 0, up_files: 0, up_bytes: 0, copied_bytes: 0, issues: 0, webdocs: 0}, all = q.total_files && q.up_files >= q.total_files && !q.issues;
+  const cloud = !!s.cloud, place = cloud ? "in " + s.cloud : "on the drive";
+  const q = p || {total_files: 0, total_bytes: 0, up_files: 0, up_bytes: 0, copied_files: 0, copied_bytes: 0, issues: 0, webdocs: 0}, all = q.total_files && q.up_files >= q.total_files && !q.issues;
   const pc = q.total_bytes ? 100 * q.up_bytes / q.total_bytes : all ? 100 : 0;
   $("phase").textContent = run === "verify" ? "Comparing both sides"
-    : run === "copy" ? (s.stopped ? "Stopping after the current step" : s.phase === "space" ? "Paused for disk space" : s.phase === "upload" ? `Waiting for iCloud to upload ${files(s.waiting)}` : s.phase === "copy" ? "Copying" : "Getting ready")
+    : run === "copy" ? (s.stopped ? "Stopping after the current step" : s.phase === "space" ? "Paused for disk space" : s.phase === "upload" ? `Waiting for ${s.cloud} to upload ${files(s.waiting)}` : s.phase === "copy" ? "Copying" : "Getting ready")
     : s.stopped ? "Stopped. Start again whenever you like, it picks up where it left off."
     : all ? (part ? "Your chosen folders are " : "Everything is ") + place + (q.webdocs ? ", except web documents" : "")
+    : s.finished === "copy" && cloud && !q.issues && q.copied_files >= q.total_files ? `Everything is copied, but ${files(q.total_files - q.up_files)} ${q.total_files - q.up_files === 1 ? "is" : "are"} not confirmed as uploaded. Keep ${s.cloud} running, then click Copy the rest to check again.`
     : s.finished === "copy" ? (s.limit ? "Trial finished. Check the copy, then copy the rest." : "Finished this pass. Some files still need attention, so compare both sides.") : "";
   $("meter").hidden = !p;
   const shown = pc >= 99.95 && !all ? 99.9 : pc;

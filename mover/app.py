@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import engine  # noqa: E402
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 HOME = Path.home()
 CLOUD = HOME / "Library/CloudStorage"
 ICLOUD = engine.ICLOUD
@@ -25,7 +25,7 @@ PORT, TOKEN, IDLE_EXIT = 47615, secrets.token_urlsafe(24), 180
 lock = threading.RLock()
 BLANK = dict(running=None, limit=None, phase=None, need=0, waiting=0, progress=None, scan=None, verify=None,
              error=None, stopped=False, finished=None, target=None, source=None, dest=None, rules={},
-             where="This Mac", eta=None, speed=None)
+             where="This Mac", eta=None, speed=None, cloud="", uperrors=0)
 S = dict(BLANK)
 log, child, last_seen, began = deque(maxlen=400), None, time.time(), None
 
@@ -110,14 +110,18 @@ def info():
     dests = []
     for v in drives():
         try:
-            dests.append(dict(path=str(v), name=v.name, free=shutil.disk_usage(v).free))
+            dests.append(dict(path=str(v), name=v.name, kind="drive", free=shutil.disk_usage(v).free))
         except OSError:
             pass
     here = shutil.disk_usage(HOME).free
     if ICLOUD.is_dir():                       # after the drives, so a connected drive is the first choice
-        dests.append(dict(path="icloud", name="iCloud Drive", free=here))
+        dests.append(dict(path="icloud", name="iCloud Drive", kind="icloud", free=here))
+    froms = sources()
+    for x in froms:                           # the other clouds, last and marked experimental in the page
+        if Path(x["path"]).is_relative_to(CLOUD) and os.access(x["path"], os.W_OK):
+            dests.append(dict(path=x["path"], name=x["name"], kind="cloud", free=here))
     known = load()
-    return dict(sources=sources(), dests=dests, free=here, version=VERSION,
+    return dict(sources=froms, dests=dests, free=here, version=VERSION,
                 last=known.get("last") or {}, rules=known.get("rules") or {})
 
 
@@ -209,8 +213,9 @@ def start(b):
         return "That destination is not available. If it is a drive, check that it is connected."
     if not target or target.startswith(".") or re.search(r"[/:]", target) or len(target) > 100:
         return "That folder name will not work. Avoid / and : and do not start with a dot."
-    if dest == "icloud" and engine.service(source) == "iCloud Drive":
-        return "These files are already in iCloud Drive. Choose a different place to copy to."
+    to = ICLOUD if dest == "icloud" else Path(dest)
+    if dest and (to == Path(source) or to in Path(source).parents or Path(source) in to.parents):
+        return "That is the same cloud you are copying from. Choose a different place to copy to."
     if rules is None:
         return "Those folder choices will not work. Choose them again."
     if rules.get("") is False and not any(rules.values()):
@@ -232,7 +237,8 @@ def start(b):
         if (source, rules) != (S["source"], S["rules"]):
             S["scan"] = None
         S.update(running=cmd, limit=limit, phase=None, error=None, stopped=False, finished=None,
-                 source=source, dest=dest, target=target, rules=rules, speed=None, eta=None)
+                 source=source, dest=dest, target=target, rules=rules, speed=None, eta=None, uperrors=0,
+                 cloud=engine.service(to) if dest else "")
         if cmd == "copy":
             S["verify"] = None
         save(last=dict(source=source, dest=dest, target=target), rules={**load().get("rules", {}), source: rules})

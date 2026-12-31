@@ -26,7 +26,7 @@ class Mac(unittest.TestCase):
 
     def test_upload_status_script_runs(self):
         r = self.script(m.UPLOADED_SCRIPT)
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, "00"), r.stderr)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "??"), r.stderr)
 
     def test_ordinary_file_is_not_online_only(self):
         self.assertFalse(m.online_only(self.file))

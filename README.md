@@ -37,6 +37,8 @@ Repeat it for each cloud, and everything ends up in one place.
 
 ## What it does
 
+* Copies to an external drive or iCloud Drive, which is what it was built for
+* Can also copy straight from one cloud to another, such as OneDrive to Google Drive (experimental)
 * Copies everything, or only the folders you tick
 * Downloads 8 files at a time
 * Stops and resumes without starting over
@@ -44,7 +46,7 @@ Repeat it for each cloud, and everything ends up in one place.
 * Never deletes or changes your originals, and never overwrites a file at the destination
 * Never asks for a password. It works through the cloud apps you already use
 
-## Which clouds work
+## Which clouds you can copy from
 
 | Cloud | How it is found | Good to know |
 |---|---|---|
@@ -57,6 +59,16 @@ Repeat it for each cloud, and everything ends up in one place.
 | Anything else with a folder on your Mac | Choose its folder | Space is only freed if the app supports online only files |
 
 You need the cloud's own Mac app installed and signed in.
+
+## Where you can copy to
+
+| Destination | Status |
+|---|---|
+| External SSD or hard drive | Main use |
+| iCloud Drive | Main use |
+| OneDrive, Google Drive, Dropbox, Box and similar | Experimental |
+
+For the experimental ones, install and sign in to both cloud apps. Folder Ferry copies each batch into the new cloud's folder, waits until macOS reports it as uploaded, and only then frees the space on your Mac. If an upload cannot be confirmed, the file stays on your Mac and is listed as not confirmed. Make sure the new plan has enough space, and check the files on its website before you cancel the old one.
 
 ## Install
 
@@ -76,7 +88,7 @@ If a release is not signed, macOS will refuse to open it at first. Apple explain
 4. Click **Try 1 GB first**, look at the result, then copy the rest.
 5. Click **Compare both sides** when it is done.
 
-When copying to iCloud Drive, the app also waits for each batch to upload before it frees the space. Pictures go to iCloud Drive as ordinary files and do not appear in the Photos app. Files over 50 GB are skipped.
+When copying to a cloud, the app also waits for each batch to upload before it frees the space. Pictures go to iCloud Drive as ordinary files and do not appear in the Photos app. Files over the cloud's own size limit are skipped and listed, such as 50 GB for iCloud Drive.
 
 Keep the Mac open, plugged in and online. The app keeps it awake while copying.
 

@@ -86,11 +86,21 @@ class Server(unittest.TestCase):
     def test_icloud_is_offered_after_drives_but_not_from_itself(self):
         app.ICLOUD = app.engine.ICLOUD = self.home / "Library/Mobile Documents/com~apple~CloudDocs"
         app.ICLOUD.mkdir(parents=True)
-        self.assertEqual([d["path"] for d in self.call("/api/state")[1]["info"]["dests"]], [str(self.ssd), "icloud"])
+        self.assertEqual([d["path"] for d in self.call("/api/state")[1]["info"]["dests"]][:2], [str(self.ssd), "icloud"])
         b = dict(cmd="scan", dest="icloud", target="Copy", rules={})
-        self.assertIn("already in iCloud", self.call("/api/start", {**b, "source": str(app.ICLOUD)})[1]["error"])
+        self.assertIn("same cloud", self.call("/api/start", {**b, "source": str(app.ICLOUD)})[1]["error"])
         self.assertEqual(self.call("/api/start", {**b, "source": self.one})[1], {})
         self.assertIsNone(self.wait()["error"])
+
+    def test_other_clouds_come_last_and_never_copy_into_themselves(self):
+        dests = self.call("/api/state")[1]["info"]["dests"]
+        self.assertEqual([d["kind"] for d in dests], ["drive"] + ["cloud"] * 6)
+        b = dict(cmd="scan", target="Copy", rules={}, source=self.one)
+        self.assertIn("same cloud", self.call("/api/start", {**b, "dest": self.one})[1]["error"])
+        work = self.one.replace("Personal", "Contoso")
+        self.assertEqual(self.call("/api/start", {**b, "dest": work})[1], {})
+        s = self.wait()
+        self.assertEqual((s["error"], s["cloud"]), (None, "OneDrive"))
 
     def test_scan_and_copy_chosen_folders(self):
         b = dict(source=self.one, dest=str(self.ssd), target="Copy", rules={"": False, "Photos": True})
